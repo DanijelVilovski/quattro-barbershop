@@ -2,21 +2,52 @@
   <div class="auth-card">
     <!-- Header -->
     <div class="auth-header">
-      <div class="auth-icon">✏️</div>
-      <h1 class="auth-title">Registracija</h1>
-      <p class="auth-subtitle">Kreirajte nalog za brže zakazivanje</p>
+      <div class="auth-icon">{{ awaitingConfirmation() ? '📧' : '✏️' }}</div>
+      <h1 class="auth-title">{{ awaitingConfirmation() ? 'Potvrdite email' : 'Registracija' }}</h1>
+      <p class="auth-subtitle">
+        {{
+          awaitingConfirmation()
+            ? 'Još jedan korak do kraja'
+            : 'Kreirajte nalog za brže zakazivanje'
+        }}
+      </p>
     </div>
+
+    @if (awaitingConfirmation()) {
+      <div class="auth-form">
+        <p>
+          Poslali smo email na <strong>{{ email }}</strong
+          >. Otvorite ga i kliknite na dugme <strong>Potvrdi email</strong> kako biste aktivirali
+          nalog.
+        </p>
+        <p>Dok to ne uradite, prijava na nalog neće biti moguća.</p>
+        <p class="auth-switch">
+          Potvrdili ste?
+          <a routerLink="/login" class="link-orange">Prijavite se</a>
+        </p>
+      </div>
+    } @else {
 
     <!-- Form -->
     <div class="auth-form">
       <div class="name-row">
         <div class="form-group">
           <label class="form-label">Ime *</label>
-          <input class="input-field" [(ngModel)]="firstName" placeholder="Ime" />
+          <input
+            class="input-field"
+            autocomplete="given-name"
+            [(ngModel)]="firstName"
+            placeholder="Ime"
+          />
         </div>
         <div class="form-group">
           <label class="form-label">Prezime</label>
-          <input class="input-field" [(ngModel)]="lastName" placeholder="Prezime" />
+          <input
+            class="input-field"
+            autocomplete="family-name"
+            [(ngModel)]="lastName"
+            placeholder="Prezime"
+          />
         </div>
       </div>
 
@@ -25,6 +56,7 @@
         <input
           class="input-field"
           type="email"
+          autocomplete="email"
           [(ngModel)]="email"
           placeholder="email@primer.com"
         />
@@ -32,7 +64,14 @@
 
       <div class="form-group">
         <label class="form-label">Broj telefona</label>
-        <input class="input-field" [(ngModel)]="phone" placeholder="063 1234567" />
+        <input
+          class="input-field"
+          type="tel"
+          autocomplete="tel"
+          inputmode="tel"
+          [(ngModel)]="phone"
+          placeholder="063 1234567"
+        />
       </div>
 
       <div class="form-group">
@@ -41,6 +80,7 @@
           <input
             class="input-field"
             [type]="showPass() ? 'text' : 'password'"
+            autocomplete="new-password"
             [(ngModel)]="password"
             placeholder="Minimum 6 karaktera"
             (keyup.enter)="register()"
@@ -63,5 +103,6 @@
         <a routerLink="/login" class="link-orange">Prijavite se</a>
       </p>
     </div>
+    }
   </div>
 </div>

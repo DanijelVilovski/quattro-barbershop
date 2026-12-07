@@ -1,4 +1,4 @@
-import { Injectable, signal, computed, inject, Injector } from '@angular/core';
+import { Injectable, signal, computed, inject } from '@angular/core';
 import { User } from '../models/models';
 import { ToastService } from './toast.service';
 import { SupabaseService } from './supabase.service';
@@ -15,7 +15,6 @@ export class AuthService {
 
   private toast = inject(ToastService);
   private supa = inject(SupabaseService);
-  private injector = inject(Injector);
 
   constructor() {
     this.sessionReady = new Promise((resolve) => {
@@ -30,7 +29,7 @@ export class AuthService {
     email: string;
     phone: string;
     password: string;
-  }): Promise<boolean> {
+  }): Promise<'logged-in' | 'needs-confirmation' | false> {
     const { error, data: authData } = await this.supa.auth.signUp({
       email: data.email,
       password: data.password,
@@ -48,20 +47,17 @@ export class AuthService {
       return false;
     }
 
+    // Bez sesije nalog jos nije potvrdjen — ne prikazuj korisnika kao prijavljenog
+    if (!authData.session) {
+      return 'needs-confirmation';
+    }
+
     if (authData.user) {
       await this.loadProfile(authData.user.id, authData.user.email ?? '');
     }
 
     this.toast.success(`Registracija uspešna!`);
-    this.toast.success(`Proverite email kako biste potvrdili nalog.`);
-
-    // Send welcome email (fire and forget)
-    import('./email.service').then((m) => {
-      const emailService = this.injector.get(m.EmailService);
-      emailService.sendWelcome(data.email, data.firstName);
-    });
-
-    return true;
+    return 'logged-in';
   }
 
   async login(email: string, password: string): Promise<boolean> {

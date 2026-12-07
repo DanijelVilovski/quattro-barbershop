@@ -1,0 +1,51 @@
+<!--
+  Supabase Auth → Authentication → Emails → Templates → Confirm sign up
+  Ovaj fajl je kopija radi verzionisanja; izvor istine je dashboard (po projektu).
+  Subject: Dobrodošli u Quattro Barbershop — potvrdite nalog
+-->
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"></head>
+<body style="margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+  <div style="max-width:520px;margin:0 auto;padding:40px 20px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+    <div style="background:#171717;border:1px solid #262626;border-radius:16px;padding:32px;">
+      <div style="text-align:center;margin-bottom:24px;">
+        <span style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:24px;font-weight:800;letter-spacing:2px;color:#eab308;">QUATTRO BARBERSHOP</span>
+      </div>
+
+      <h1 style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:22px;font-weight:700;margin:0 0 16px;color:#ffffff;">
+        {{ if .Data.first_name }}Dobrodošli, {{ .Data.first_name }}!{{ else }}Dobrodošli!{{ end }}
+      </h1>
+
+      <p style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#d1d5db;line-height:1.7;font-size:14px;margin:0 0 16px;">
+        Drago nam je što ste nam se pridružili. Ostao je još samo jedan korak —
+        potvrdite ovu email adresu i vaš nalog je spreman.
+      </p>
+
+      <p style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#9ca3af;line-height:1.7;font-size:14px;margin:0 0 8px;">
+        Od tog trenutka zakazujete u par klikova, bez ponovnog unosa podataka,
+        uz pregled svih svojih termina na jednom mestu.
+      </p>
+
+      <p style="margin-top:28px;text-align:center;">
+        <a href="{{ .ConfirmationURL }}"
+          style="display:inline-block;padding:14px 32px;background-color:#eab308;color:#171717;border-radius:10px;text-decoration:none;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-weight:700;font-size:16px;">
+          Potvrdi nalog →
+        </a>
+      </p>
+
+      <p style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#6b7280;font-size:12px;line-height:1.6;margin-top:20px;text-align:center;">
+        Dugme ne radi? Otvorite ovaj link:<br />
+        <a href="{{ .ConfirmationURL }}" style="color:#eab308;word-break:break-all;">{{ .ConfirmationURL }}</a>
+      </p>
+
+      <p style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#6b7280;font-size:13px;margin-top:32px;line-height:1.5;text-align:center;">
+        Ako se niste registrovali kod nas, slobodno zanemarite ovaj email — nalog neće biti aktiviran.
+      </p>
+    </div>
+
+    <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;text-align:center;margin-top:24px;font-size:12px;color:#6b7280;">
+      <p style="margin:8px 0;">Quattro Barbershop · Banatska 7, Novi Sad 21000</p>
+      <p style="margin:8px 0;">📞 063 8170205</p>
+    </div>
+  </div>
+</body></html>

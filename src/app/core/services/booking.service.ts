@@ -195,7 +195,16 @@ export class BookingService {
       });
 
       if (error || !data?.success) {
-        const code = data?.error || 'unknown';
+        // Na non-2xx odgovor supabase-js vraca data = null, a telo je u error.context
+        let code = data?.error || 'unknown';
+        const ctx = (error as any)?.context;
+        if (ctx && typeof ctx.json === 'function') {
+          try {
+            code = (await ctx.json())?.error || code;
+          } catch {
+            /* telo nije JSON — ostaje 'unknown' */
+          }
+        }
         this.toast.error(this.cancelErrorMessage(code));
         return;
       }

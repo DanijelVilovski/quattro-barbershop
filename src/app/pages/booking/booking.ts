@@ -55,7 +55,9 @@ export class BookingComponent implements OnInit {
   formEmail = '';
   formTelefon = '';
 
-  ngOnInit() {
+  async ngOnInit() {
+    // Ruta nema guard, pa niko drugi ne ceka na obnovu sesije
+    await this.auth.sessionReady;
     this.prefillForm();
   }
 

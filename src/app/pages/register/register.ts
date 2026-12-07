@@ -22,6 +22,7 @@ export class RegisterComponent {
   phone = '';
   password = '';
   showPass = signal(false);
+  awaitingConfirmation = signal(false);
 
   canSubmit(): boolean {
     return this.firstName.trim() !== '' && this.email.trim() !== '' && this.password.length >= 6;
@@ -33,7 +34,7 @@ export class RegisterComponent {
       return;
     }
 
-    const success = await this.auth.register({
+    const result = await this.auth.register({
       firstName: this.firstName,
       lastName: this.lastName,
       email: this.email,
@@ -41,7 +42,9 @@ export class RegisterComponent {
       password: this.password,
     });
 
-    if (success) {
+    if (result === 'needs-confirmation') {
+      this.awaitingConfirmation.set(true);
+    } else if (result === 'logged-in') {
       this.router.navigate(['/home']);
     }
   }

@@ -59,10 +59,7 @@ serve(async (req)=>{
       }, 409);
     }
     // 2-hour rule
-    const [h, m] = apt.appointment_time.split(':').map(Number);
-    const aptDateTime = new Date(apt.appointment_date + 'T00:00:00');
-    aptDateTime.setHours(h, m, 0, 0);
-    const msUntil = aptDateTime.getTime() - Date.now();
+    const msUntil = belgradeToInstant(apt.appointment_date, apt.appointment_time) - Date.now();
     if (msUntil < 2 * 60 * 60 * 1000) {
       return json({
         error: 'too_late'
@@ -131,9 +128,11 @@ serve(async (req)=>{
       }
     });
   } catch (err) {
+    // Poruka greske moze da sadrzi vrednost zaglavlja, ukljucujuci service-role kljuc.
+    // Funkcija je javna, pa detalji ostaju samo u logu.
     console.error('cancel-appointment error:', err);
     return json({
-      error: err.message
+      error: 'unexpected_error'
     }, 500);
   }
 });
@@ -148,4 +147,27 @@ function json(body, status = 200) {
 }
 function pad(n) {
   return String(n).padStart(2, '0');
+}
+// Offset Europe/Belgrade od UTC u ms, u datom trenutku.
+function belgradeOffsetMs(instant) {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Europe/Belgrade',
+    hour12: false,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit'
+  }).formatToParts(new Date(instant));
+  const get = (t)=>Number(parts.find((p)=>p.type === t).value);
+  return Date.UTC(get('year'), get('month') - 1, get('day'), get('hour') % 24, get('minute'), get('second')) - instant;
+}
+// "2026-09-07" + "13:30" kao beogradsko zidno vreme -> UTC timestamp u ms.
+// Drugi prolaz ispravlja granicu letnjeg/zimskog racunanja vremena.
+function belgradeToInstant(dateStr, timeStr) {
+  const [y, mo, d] = dateStr.split('-').map(Number);
+  const [h, mi] = timeStr.split(':').map(Number);
+  const asUtc = Date.UTC(y, mo - 1, d, h, mi, 0, 0);
+  return asUtc - belgradeOffsetMs(asUtc - belgradeOffsetMs(asUtc));
 }

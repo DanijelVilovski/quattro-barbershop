@@ -156,11 +156,21 @@
       <div class="form-row">
         <div class="form-group">
           <label class="form-label">Ime *</label>
-          <input class="input-field" [(ngModel)]="formIme" placeholder="Vaše ime" />
+          <input
+            class="input-field"
+            autocomplete="given-name"
+            [(ngModel)]="formIme"
+            placeholder="Vaše ime"
+          />
         </div>
         <div class="form-group">
           <label class="form-label">Prezime</label>
-          <input class="input-field" [(ngModel)]="formPrezime" placeholder="Vaše prezime" />
+          <input
+            class="input-field"
+            autocomplete="family-name"
+            [(ngModel)]="formPrezime"
+            placeholder="Vaše prezime"
+          />
         </div>
       </div>
       <div class="form-group">
@@ -168,13 +178,21 @@
         <input
           class="input-field"
           type="email"
+          autocomplete="email"
           [(ngModel)]="formEmail"
           placeholder="email@primer.com"
         />
       </div>
       <div class="form-group" style="margin-bottom: 32px">
         <label class="form-label">Broj telefona *</label>
-        <input class="input-field" [(ngModel)]="formTelefon" placeholder="063 1234567" />
+        <input
+          class="input-field"
+          type="tel"
+          autocomplete="tel"
+          inputmode="tel"
+          [(ngModel)]="formTelefon"
+          placeholder="063 1234567"
+        />
       </div>
 
       <button

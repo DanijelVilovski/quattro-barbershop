@@ -45,11 +45,4 @@ export class EmailService {
   ): Promise<void> {
     await this.send('appointment_cancelled', email, data);
   }
-
-  async sendWelcome(email: string, name: string): Promise<void> {
-    await this.send('welcome', email, {
-      name,
-      siteUrl: window.location.origin,
-    });
-  }
 }
