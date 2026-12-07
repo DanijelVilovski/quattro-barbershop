@@ -3,7 +3,7 @@
 Angular 20 SPA + Supabase, deployed on Vercel. Serbian-language UI. Two barbers,
 public booking flow, per-barber admin panel.
 
-Last verified against production: **2026-08-12**.
+Last verified against production: **2026-12-07**.
 
 ---
 
@@ -33,6 +33,34 @@ function secrets only.
 **Edge functions are per-project.** A function deployed to prod does not exist in dev.
 Same for function secrets.
 
+### Tooling and environment state (2026-12-07)
+
+- **MCP**: two user-scope servers in `~/.claude.json` (not in the repo) —
+  `supabase-dev` with full access and `supabase-prod` with `--read-only` and a
+  read-only token. A cold `npx` start can exceed the 30 s connect timeout; restarting
+  the session fixes it. Without MCP, REST with the publishable key still works (§8).
+- **Supabase CLI** is logged in on the dev machine and sees both projects. In agent mode
+  it refuses hosted changes without `--yes`; ask before passing it, and double-check
+  the ref — the same command deploys to prod.
+- **Free-plan hibernation**: a project unused for 7 days is paused. Requests then fail
+  with a Cloudflare **526** from `hibernation-pool-*.supabase.com`, and it does not wake
+  on its own — restore it in the Dashboard. Dev hits this regularly.
+- **Two mail paths.** Supabase auth mails (sign-up confirmation, password reset) go
+  through the project's SMTP. `send-email` calls the Resend HTTP API directly and
+  ignores SMTP. Prod SMTP is Resend (`noreply@quattro-barbershop.rs`). Dev SMTP is
+  Mailtrap's sandbox, which delivers nothing — but appointment mails from dev still
+  go out for real through Resend. Dev Site URL is `http://localhost:4200`.
+- **Function secrets** on both projects: `RESEND_API_KEY` and `SERVICE_ROLE_KEY`. The
+  name without a `SUPABASE_` prefix is what `cancel-appointment` reads.
+- **Auth mail templates are per-project dashboard config.** The sign-up confirmation is
+  versioned in `supabase/templates/confirm-signup.html` (subject in its header comment)
+  and must be pasted into each project by hand.
+- **Dev data is a handful of test rows.** `scripts/sync-dev-from-prod.mjs` copies prod
+  into dev with e-mails (`korisnikN@example.com`) and phones anonymised and one shared
+  password; it **wipes dev first** and needs `PROD_DB_URL` / `DEV_DB_URL` (Session
+  pooler strings). It has never been run.
+- Dev and prod schemas and edge-function code were identical as of 2026-12-07.
+
 ---
 
 ## 2. Architecture
@@ -45,10 +73,10 @@ All services are `providedIn: 'root'` (singletons for the whole SPA session):
 | service | role |
 |---|---|
 | `SupabaseService` | thin wrapper around the supabase-js client |
-| `AuthService` | session restore, login, profile → `currentUser` signal |
+| `AuthService` | session restore, login, profile → `currentUser` signal; `register()` returns `'needs-confirmation'` when sign-up yields no session and then leaves `currentUser` unset |
 | `BarberService` | barbers + schedules + closures store, all schedule maths |
 | `BookingService` | `appointments` signal, create/cancel, email triggers |
-| `EmailService` | invokes the `send-email` edge function |
+| `EmailService` | invokes `send-email` for appointment confirmation and cancellation (no welcome mail) |
 | `ToastService` | **holds one toast at a time** — a new one overwrites the previous |
 
 ### Bootstrap chain (important)
@@ -85,7 +113,7 @@ Two related traps:
 
 ---
 
-## 3. Database schema (prod, verified 2026-08-12)
+## 3. Database schema (prod, verified 2026-11-23; dev identical)
 
 `public/SchedulingSchema` is a **stale** hand-written dump — do not trust it. It also
 sits in `public/`, which `angular.json` copies wholesale into the build, so it is
@@ -138,15 +166,21 @@ site becomes `Barber 1` / `Barber 2`.
 
 ---
 
-## 4. Data facts (2026-08-12)
+## 4. Data facts (2026-12-07 unless noted)
 
-- **4 admin profiles for 2 real barbers.** The two with `barber_id: null` are the
-  developer's test accounts (`danivilovski@gmail.com`,
+- **4 admin profiles for 2 real barbers** (2026-08-12). The two with `barber_id: null`
+  are the developer's test accounts (`danivilovski@gmail.com`,
   `danijel.vilovski@sotexsolutions.com`, last sign-in 1 June). Real admins:
   Goran Cvikic → `barber_id 1`, Danilo Markovic → `barber_id 2`.
-- `barbers.global_duration`: barber 1 = 15 min, barber 2 = 30 min.
-- ~2,350 `appointments` (~650/month), 174 `barber_work_days` (~48/month,
-  48 kB raw / 3.6 kB gzipped).
+- `barbers.global_duration`: barber 1 = 15 min, barber 2 = 30 min (2026-08-12).
+- 6,203 `appointments`, now ~1,000/month (1,019 created in the 30 days to 2026-12-07;
+  ~650/month in summer). About 27% carry a `user_id`; the rest are guest bookings.
+- 199 `profiles`. 368 `barber_work_days` — ~48/month, steady since August (174 rows
+  were 48 kB raw / 3.6 kB gzipped).
+- Of 26 sign-ups in the 90 days to 2026-11-23, 11 (~42%) never confirmed their e-mail,
+  and none of those 11 ever signed in. Likely cause, fixed 2026-12-07 (§6): the app
+  showed them as signed in. Confirmation mails were sent for all of them, spread out
+  over time — not an SMTP or rate-limit problem.
 - **PostgREST caps responses at 1000 rows.** Paginate with `Range` headers when
   counting or exporting; a query that silently returns exactly 1000 is truncated.
 
@@ -155,8 +189,9 @@ site becomes `Barber 1` / `Barber 2`.
 - `appointments` reads **are** scoped — admin fetches one barber + one day, the booking
   page one barber + a date range. Both hit `idx_appointments_lookup`.
 - `barber_work_days` / `barber_time_off` / `shop_closures` reads are **unbounded** (all
-  history, all barbers). Deliberately left as-is: 3.6 kB gzipped today, ~27 kB
-  projected in two years. Scoping it requires the merge-cache work described in §2.
+  history, all barbers). Deliberately left as-is: 3.6 kB gzipped at 174 rows, roughly
+  double now, ~27 kB projected two years out — the growth rate behind that projection
+  has held. Scoping it requires the merge-cache work described in §2.
 
 ---
 
@@ -169,7 +204,10 @@ site becomes `Barber 1` / `Barber 2`.
   `toIsoDate`.
 - `displayToIso` emits `YYYY/MM/DD` with slashes for inserts; Postgres accepts it.
 - Client-side checks (`BookingService.canCancel`) use browser-local time, which is
-  Belgrade for real users — so they are correct. **Server-side code is not** (see §7).
+  Belgrade for real users — so they are correct. Edge functions run in **UTC**:
+  `cancel-appointment` converts with `belgradeToInstant()` (Intl, `Europe/Belgrade`,
+  DST-safe). Any new server-side date maths must do the same — `new Date(date +
+  'T00:00:00')` there is UTC midnight, not Belgrade midnight.
 
 ### Booking-day quirk
 
@@ -186,9 +224,53 @@ when configuring a day for barber 1.
 
 ---
 
-## 6. Work completed 2026-08-12
+## 6. Work completed
 
-### Admin slowness / "must refresh three times"
+### 2-hour cancellation rule (2026-12-07)
+
+The rule in `cancel-appointment` almost never fired: it parsed the appointment as UTC,
+inflating the time left by the Belgrade offset. A customer cancelled 13 minutes before
+a 13:30 appointment on 2026-09-07; the function had counted 2 h 13 min. Now computed in
+`Europe/Belgrade` (§5). Verified on dev: 95 minutes out is refused, where the old code
+counted 155 and allowed it.
+
+The refusal also never reached the customer: on a non-2xx response supabase-js returns
+`data = null` with the body in `error.context`, so `too_late` read as `unknown`.
+`handleCancelLinkFromUrl` now reads `error.context`; the customer sees *"Otkazivanje
+nije moguće manje od 2 sata pre termina."* in a red toast.
+
+### Sign-up looked like sign-in (2026-12-07)
+
+With e-mail confirmation on, `signUp` returns a user but **no session**. `register()`
+set `currentUser` anyway and redirected home, so people appeared signed in, had no
+reason to open the mail, and found themselves signed out later. Now `register()`
+leaves them signed out and the register page swaps the form for a "Potvrdite email"
+screen.
+
+The separate welcome mail ("you can now book") arrived next to the confirmation and
+contradicted it; it is gone. Its tone moved into the confirmation template
+(`supabase/templates/confirm-signup.html`), which greets by `{{ .Data.first_name }}`
+and has a plain-link fallback.
+
+### Booking form prefill (2026-12-07)
+
+`/book-appointment` has no guard, so nothing awaited session restore and
+`ngOnInit` read `currentUser` while it was still `null`. Prefill worked only when
+restore happened to win. It now awaits `auth.sessionReady`.
+
+### `cancel-appointment` echoed its error (2026-12-07)
+
+The catch-all returned `err.message` to the caller. With a malformed secret that
+message contained the service-role key, and the function is public. It now returns
+`unexpected_error` and logs the detail.
+
+### Phone field autofill (2026-12-07)
+
+Chrome filled e-mail addresses into the phone field. Register and booking inputs now
+carry `autocomplete`; phone inputs are `type="tel"` with `inputmode="tel"` (numeric
+keypad on phones).
+
+### Admin slowness / "must refresh three times" (2026-08-12)
 
 `loadAll()` ran three times per admin page load (bootstrap + `ngOnInit` + `refresh()`),
 ~15 requests, producing supabase-js
@@ -202,7 +284,7 @@ throw and surface one toast; the appointments load is awaited behind a
 
 Request counts: page load 15 → 5, save a day 11 → 5, month navigation 5 → 0.
 
-### Double booking
+### Double booking (2026-08-12)
 
 11 slots in prod held two confirmed appointments each, both customers holding
 confirmation emails. Root cause: availability was checked against a cached client-side
@@ -215,7 +297,7 @@ cancelled), `appointments_confirmed_slot_uniq` was added, and `23505` now maps t
 returns the user to step 3 with refreshed availability; the admin form closes and
 refreshes. Neither sends a confirmation email on failure.
 
-### Cancelled appointment not clearing from admin
+### Cancelled appointment not clearing from admin (2026-08-12)
 
 A cancellation made from the customer's email link never reached the barber's open
 admin page — no Realtime, no polling, and `loadAppointmentsForBarber` only ran on tab
@@ -232,23 +314,19 @@ cancelled elsewhere closes itself. `ngOnDestroy` clears the interval and listene
 
 Documented, not fixed. None of these are in progress.
 
-1. **Edge function 2-hour rule is defeated by a timezone bug.**
-   `supabase/functions/cancel-appointment/index.ts` does
-   `new Date(apt.appointment_date + 'T00:00:00')` — a date-time form with no offset,
-   parsed as *local* time, and the runtime is UTC. The computed appointment time lands
-   2 h late in summer (1 h in winter), so `msUntil` is inflated and the check
-   `msUntil < 2h` almost never fires. **Email cancellations are effectively
-   unrestricted in summer and limited to 1 h in winter.** The in-app cancel button is
-   unaffected (it uses browser-local time and is correct).
-2. **RLS disabled on all tables**, with blanket `anon` policies underneath (§3).
-3. **`public/SchedulingSchema` is stale and publicly served** (§3).
-4. **Unvalidated `token` interpolated into a service-role PostgREST URL**
+1. **RLS disabled on all tables**, with blanket `anon` policies underneath (§3).
+2. **`public/SchedulingSchema` is stale and publicly served** (§3).
+3. **Unvalidated `token` interpolated into a service-role PostgREST URL**
    (`cancel-appointment`, the lookup fetch). No working exploit was found — appended
    params AND with the token filter, so the result set cannot be widened — but it is
    the wrong shape. A UUID regex check would also turn today's `lookup_failed` 500 on a
    malformed token into a clean 400.
-5. **Customer PII in edge function logs** — the full appointment row (name, email,
+4. **Customer PII in edge function logs** — the full appointment row (name, email,
    phone) and the raw request body are logged on every cancellation.
+5. **`cancel-appointment` returns internal detail to callers**: `lookup_failed` and
+   `update_failed` carry the PostgREST error in `detail`, `invalid_body` echoes the
+   request in `raw`. No secrets (the catch-all was fixed, §6), but the function is
+   public.
 6. **"Max 2 appointments per day" is a racy client-side check** (`booking.ts`). Not
    fixable with a unique index; it needs a trigger or an RPC.
 7. **`profiles[0]` for the barber name** in the edge function is non-deterministic if
@@ -258,11 +336,21 @@ Documented, not fixed. None of these are in progress.
 9. **No `/cancel-appointment` route** — it falls through `**` to a home redirect. It
    works because `handleCancelLinkFromUrl` reads `window.location.search` at bootstrap,
    but it races the router's redirect.
-10. **`send-email` is not in the repo** — dashboard-only, unversioned, unreviewed.
-11. **Only the Termini tab polls.** Kalendar and Moj Raspored show schedule data, which
+10. **Only the Termini tab polls.** Kalendar and Moj Raspored show schedule data, which
     changes rarely, and do not auto-refresh.
-12. **An OpenStreetMap iframe loads on the admin page**, competing for connections
+11. **An OpenStreetMap iframe loads on the admin page**, competing for connections
     during initial load.
+12. **`send-email` HTML sets no `font-family`**, so Outlook desktop renders Times. The
+    confirmation template has one. Fix it the next time `send-email` is deployed for
+    another reason — a prod deploy just for this is not worth it.
+13. **`send-email`'s `welcome` branch is dead code** — nothing calls it since
+    2026-12-07. Left in place to avoid a prod deploy.
+14. **Sign-up errors show supabase's raw English message** (`register()` toasts
+    `error.message`, e.g. "email rate limit exceeded"). `login()` already maps its
+    errors to Serbian; `register()` does not.
+15. **5 prod rows hold an e-mail address in the phone field** (3 `profiles.phone`,
+    2 `appointments.user_phone`), from autofill before the 2026-12-07 fix. Not
+    corrected — whether to blank them or ask the customers is the barbers' call.
 
 ---
 
@@ -284,17 +372,36 @@ curl -s -I "$URL/rest/v1/<table>?select=id" \
   -H "Prefer: count=exact" -H "Range: 0-0" | grep -i content-range
 ```
 
-`auth.users` is **not** reachable this way (404) — email addresses and
-`last_sign_in_at` are only visible in Dashboard → Authentication → Users.
+`auth.users` is **not** reachable this way (404). It is through MCP `execute_sql`, or in
+Dashboard → Authentication → Users.
+
+Because RLS is off, this key can also **write** to prod. Use it for counts only; never
+for test rows — anything inserted shows up in the barbers' calendars.
 
 ### Edge functions
 
 ```bash
 npx supabase login
-npx supabase functions download <name> --project-ref <ref>
+npx supabase functions download <name> --remote=<ref>
+npx supabase functions deploy <name> --remote=<ref> --no-verify-jwt
 ```
 
-Remember they are per-project: downloading from prod tells you nothing about dev.
+`--no-verify-jwt` is **mandatory** for both functions: the e-mail cancel link calls
+`cancel-appointment` without a user session. (`--project-ref` still works but is
+deprecated.) Remember they are per-project: a push to `master` deploys the site, never
+a function.
+
+### Testing locally
+
+- **Dev test accounts**: insert into `auth.users` + `auth.identities` directly (see
+  `scripts/sync-dev-from-prod.mjs`); `on_auth_user_created` builds the profile from
+  `raw_user_meta_data`. Supabase sign-up rejects `.test` and `example.com` addresses as
+  invalid; login does not check the domain.
+- **Testing the 2-hour rule** only proves something when the appointment is 1–2 h out
+  (plus the DST offset): closer than that, the old code also refused.
+- **The Claude desktop browser pane** often leaves the router outlet empty after a
+  reload or deep link (`NavigatorLockAcquireTimeoutError`, aborted view transition).
+  It does not reproduce in Chrome. Open a fresh tab, load `/`, navigate by clicks.
 
 ---
 
@@ -307,9 +414,12 @@ Remember they are per-project: downloading from prod tells you nothing about dev
 - Angular signals for state; `@if` / `@for` template control flow (not `*ngIf`).
 - `ToastService` shows one toast at a time — do not fire several in a row expecting all
   to be read.
-- Commit messages in this repo are historically just `.` — no established convention.
+- Commit messages were just `.` until 2026-12-07; since then a descriptive subject and
+  a body saying what broke, why, and how it was verified.
+- `master` deploys to prod. Work on a branch and fast-forward when ready.
 
 ## 10. Local files not in git
 
 `supabase/.temp/` (CLI state) and `.claude/settings.local.json` (per-machine approval
-log) are gitignored. `supabase/functions/` **is** tracked.
+log) are gitignored. `supabase/functions/`, `supabase/templates/`, `scripts/` and
+`.claude/launch.json` (local preview server) **are** tracked.
