@@ -81,9 +81,13 @@ All services are `providedIn: 'root'` (singletons for the whole SPA session):
 
 ### Bootstrap chain (important)
 
-`AppComponent` injects `BookingService` (only to call `handleCancelLinkFromUrl()`),
-which injects `BarberService`, whose constructor calls `loadAll()`. So **schedule data
-loads at app bootstrap on every route, including public pages**.
+`BarberService`'s constructor calls `loadAll()`, so schedule data loads as soon as any
+page that injects it (home, booking, my-appointments, admin, cancel-appointment) is
+opened. Until 2026-12-07 `AppComponent` injected `BookingService` to run the e-mail
+cancel link at bootstrap, which preloaded schedules on every route; it no longer does.
+
+**Nothing may change state on page load.** E-mail security scanners open links and
+run their JavaScript (§6).
 
 ### `BarberService.loadAll()` contract
 
@@ -226,6 +230,20 @@ when configuring a day for barber 1.
 
 ## 6. Work completed
 
+### Mail scanners cancelled appointments (2026-12-07)
+
+The "Otkaži termin" link in the confirmation mail cancelled on page load:
+`AppComponent` read `?token=` at bootstrap and called `cancel-appointment` at once.
+Microsoft Defender (Safe Links) opens links in incoming mail in a sandbox browser
+that runs JavaScript, so customers with such mailboxes lost their booking ~18 s after
+making it and got a "Termin otkazan" mail — arriving *before* the confirmation, which
+was held for scanning. Function logs showed the calls from another region than the
+customer and without a CORS preflight.
+
+Now `/cancel-appointment` is a real route: the page asks, and only the "Da, otkaži
+termin" button calls the function (`BookingService.cancelByToken`). The token stays in
+the URL, so a failed attempt can be retried.
+
 ### 2-hour cancellation rule (2026-12-07)
 
 The rule in `cancel-appointment` almost never fired: it parsed the appointment as UTC,
@@ -331,11 +349,12 @@ Documented, not fixed. None of these are in progress.
    fixable with a unique index; it needs a trigger or an RPC.
 7. **`profiles[0]` for the barber name** in the edge function is non-deterministic if
    two profiles ever link to the same `barber_id`.
-8. **The cancel token is stripped from the URL before the function is invoked**, so a
-   failed cancellation cannot be retried by refreshing.
-9. **No `/cancel-appointment` route** — it falls through `**` to a home redirect. It
-   works because `handleCancelLinkFromUrl` reads `window.location.search` at bootstrap,
-   but it races the router's redirect.
+8. **Admins are bound by the 2-hour rule.** `AdminComponent.cancelSelectedAppointment`
+   calls the same `BookingService.cancelAppointment` → `canCancel()` as customers, so a
+   barber cannot free a slot less than 2 h ahead. On refusal the admin's own toast
+   ("Otkazivanje nije moguće.") overwrites the service's toast that gave the reason.
+9. **The cancel page shows no appointment details** — the function only cancels, it
+   has no read-only lookup, so the page cannot say which appointment it is about.
 10. **Only the Termini tab polls.** Kalendar and Moj Raspored show schedule data, which
     changes rarely, and do not auto-refresh.
 11. **An OpenStreetMap iframe loads on the admin page**, competing for connections

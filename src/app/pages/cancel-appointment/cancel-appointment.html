@@ -1,0 +1,41 @@
+<div class="cancel-page fade-in">
+  <div class="auth-card">
+    @switch (state()) {
+      @case ('done') {
+        <div class="auth-header">
+          <div class="auth-icon">✓</div>
+          <h1 class="auth-title">Termin je otkazan</h1>
+          <p class="auth-subtitle">{{ message() }}</p>
+        </div>
+        <a routerLink="/book-appointment" class="btn-primary auth-submit">Zakaži novi termin</a>
+      }
+      @case ('error') {
+        <div class="auth-header">
+          <div class="auth-icon">⚠</div>
+          <h1 class="auth-title">Otkazivanje nije uspelo</h1>
+          <p class="auth-subtitle error-text">{{ message() }}</p>
+        </div>
+        <p class="auth-switch">
+          Za pomoć nas pozovite na <a href="tel:+381638170205" class="link-orange">063 8170205</a>
+        </p>
+      }
+      @default {
+        <div class="auth-header">
+          <div class="auth-icon">✂️</div>
+          <h1 class="auth-title">Otkazivanje termina</h1>
+          <p class="auth-subtitle">Da li sigurno želite da otkažete svoj termin?</p>
+        </div>
+        <button
+          class="btn-primary auth-submit"
+          (click)="cancel()"
+          [disabled]="state() === 'working'"
+        >
+          {{ state() === 'working' ? 'Otkazujem…' : 'Da, otkaži termin' }}
+        </button>
+        <p class="auth-switch">
+          Predomislili ste se? <a routerLink="/home" class="link-orange">Zadržite termin</a>
+        </p>
+      }
+    }
+  </div>
+</div>

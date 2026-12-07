@@ -176,19 +176,11 @@ export class BookingService {
       .map((a) => a.time);
   }
 
-  /** Handle cancel-token in URL (from email link) — called once on app load */
-  async handleCancelLinkFromUrl(): Promise<void> {
-    const params = new URLSearchParams(window.location.search);
-    const token = params.get('token');
-    if (!token) return;
-
-    // Strip token from URL immediately so refresh doesn't re-trigger
-    params.delete('token');
-    const newSearch = params.toString();
-    const newUrl =
-      window.location.pathname + (newSearch ? '?' + newSearch : '') + window.location.hash;
-    window.history.replaceState({}, '', newUrl);
-
+  /**
+   * Cancel via the token from the e-mail link. Called only from a button click on
+   * /cancel-appointment: mail scanners load links, and loading must not cancel.
+   */
+  async cancelByToken(token: string): Promise<{ ok: boolean; message: string }> {
     try {
       const { data, error } = await this.supa.client.functions.invoke('cancel-appointment', {
         body: { token },
@@ -205,14 +197,13 @@ export class BookingService {
             /* telo nije JSON — ostaje 'unknown' */
           }
         }
-        this.toast.error(this.cancelErrorMessage(code));
-        return;
+        return { ok: false, message: this.cancelErrorMessage(code) };
       }
 
-      this.toast.success('Termin otkazan. Email potvrda poslata.');
+      return { ok: true, message: 'Potvrdu smo vam poslali na email.' };
     } catch (err: any) {
-      this.toast.error('Greška pri otkazivanju termina.');
       console.error('cancel via link error:', err);
+      return { ok: false, message: 'Greška pri otkazivanju termina.' };
     }
   }
 

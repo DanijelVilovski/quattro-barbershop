@@ -31,6 +31,13 @@ export const routes: Routes = [
     canActivate: [authGuard],
   },
   {
+    path: 'cancel-appointment',
+    loadComponent: () =>
+      import('./pages/cancel-appointment/cancel-appointment').then(
+        (m) => m.CancelAppointmentComponent,
+      ),
+  },
+  {
     path: 'admin-login',
     loadComponent: () =>
       import('./pages/admin-login/admin-login').then((m) => m.AdminLoginComponent),
